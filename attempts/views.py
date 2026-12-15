@@ -1,10 +1,10 @@
 """View-функции приложения attempts на Django ORM."""
 
 from django.db.models import Q
-from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_http_methods, require_POST
-
-from django.views.generic import ListView
+from django.shortcuts import get_object_or_404, redirect
+from django.urls import reverse
+from django.views.decorators.http import require_POST
+from django.views.generic import CreateView, DetailView, ListView, UpdateView
 
 from constructor.utils import DataMixin
 from .forms import AttemptFilters, AttemptForm
@@ -52,34 +52,43 @@ class AttemptListView(DataMixin, ListView):
         return context
 
 
-def attempt_detail(request, attempt_id):
-    """Страница одной попытки. 404 при отсутствии."""
-    attempt = get_object_or_404(
-        Attempt.objects.select_related("user", "test"),
-        pk=attempt_id,
-    )
-    return render(
-        request,
-        "attempts/attempt_detail.html",
-        {"attempt": attempt},
-    )
+class AttemptDetailView(DataMixin, DetailView):
+    queryset = Attempt.objects.select_related("user", "test")
+    pk_url_kwarg = "attempt_id"
+    context_object_name = "attempt"
+    template_name = "attempts/attempt_detail.html"
+
+    def get_mixin_context(self, **context):
+        self.title_page = f"Попытка №{self.object.pk}"
+        return super().get_mixin_context(**context)
 
 
-@require_http_methods(["GET", "POST"])
-def attempt_form(request, attempt_id=None):
-    attempt = None
-    if attempt_id is not None:
-        attempt = get_object_or_404(Attempt, pk=attempt_id)
-        if attempt.status != Attempt.Status.ACTIVE:
-            return redirect("attempts:detail", attempt_id=attempt.pk)
+class AttemptFormMixin(DataMixin):
+    model = Attempt
+    form_class = AttemptForm
+    template_name = "attempts/attempt_form.html"
+    http_method_names = ["get", "post", "head", "options"]
 
-    form = AttemptForm(
-        request.POST if request.method == "POST" else None, instance=attempt
-    )
-    if request.method == "POST" and form.is_valid():
-        saved = form.save()
-        return redirect("attempts:detail", attempt_id=saved.pk)
-    return render(request, "attempts/attempt_form.html", {"form": form})
+    def get_success_url(self):
+        return reverse("attempts:detail", args=[self.object.pk])
+
+
+class AttemptCreateView(AttemptFormMixin, CreateView):
+    title_page = "Новая попытка"
+
+
+class AttemptUpdateView(AttemptFormMixin, UpdateView):
+    title_page = "Редактирование попытки"
+    pk_url_kwarg = "attempt_id"
+
+    def dispatch(self, request, *args, **kwargs):
+        self.attempt = super().get_object()
+        if self.attempt.status != Attempt.Status.ACTIVE:
+            return redirect("attempts:detail", attempt_id=self.attempt.pk)
+        return super().dispatch(request, *args, **kwargs)
+
+    def get_object(self, queryset=None):
+        return self.attempt
 
 
 @require_POST

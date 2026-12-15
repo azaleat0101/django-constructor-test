@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}{% if form.instance.pk %}Редактирование попытки{% else %}Новая попытка{% endif %}{% endblock %}
+{% block title %}{{ title }} — {{ site_name }}{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
