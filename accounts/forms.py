@@ -30,3 +30,9 @@ class RegisterForm(ContactMixin, UserCreationForm):
         if " " in name:
             raise forms.ValidationError("Логин не должен содержать пробелы.")
         return name
+
+
+class ProfileForm(ContactMixin, forms.ModelForm):
+    class Meta:
+        model = User
+        fields = ("first_name", "email")

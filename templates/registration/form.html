@@ -4,6 +4,10 @@
 <div class="row justify-content-center">
   <div class="col-md-8 col-lg-6">
     <h1 class="h2 mb-3">{{ title }}</h1>
+    {% if request.resolver_match.url_name == 'profile' %}
+      <p>Логин: <strong>{{ user.username }}</strong></p>
+      <a href="{% url 'password_change' %}" class="d-inline-block mb-3">Изменить пароль</a>
+    {% endif %}
     {% if form %}
     <form method="post" class="card card-body account-form">
       {% csrf_token %}
@@ -11,6 +15,9 @@
       {{ form.as_div }}
       <button class="btn btn-primary mt-2">{{ button|default:"Сохранить" }}</button>
     </form>
+    {% if request.resolver_match.url_name == 'login' %}
+        <a href="{% url 'password_reset' %}" class="d-inline-block mt-3">Забыли пароль?</a>
+    {% endif %}
     {% else %}<p>Ссылка недействительна или уже использована.</p>{% endif %}
   </div>
 </div>

@@ -13,7 +13,7 @@
             <a class="nav-link" href="{% url 'attempts:list' %}">Попытки</a>
             <a class="nav-link" href="{% url 'homepage:statistics' %}">Статистика</a>
             {% if user.is_authenticated %}
-                <span class="navbar-text">{{ user.display_name }}</span>
+                <a class="nav-link" href="{% url 'profile' %}">{{ user.display_name }}</a>
                 <form method="post" action="{% url 'logout' %}">
                     {% csrf_token %}<button class="nav-link">Выйти</button>
                 </form>
