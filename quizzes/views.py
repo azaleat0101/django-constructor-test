@@ -1,5 +1,6 @@
 """View-функции приложения quizzes на Django ORM."""
 
+import re
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count
@@ -35,7 +36,7 @@ def quizzes(request):
         queryset = queryset.exclude(pk__in=started.values("test_id"))
 
     if query:
-        queryset = queryset.filter(title__icontains=query)
+        queryset = queryset.filter(title__iregex=re.escape(query))
 
     if min_questions:
         try:

@@ -1,5 +1,6 @@
 """View-функции приложения attempts на Django ORM."""
 
+import re
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import get_object_or_404, redirect
@@ -34,7 +35,7 @@ class AttemptListView(LoginRequiredMixin, DataMixin, ListView):
             if day := data["date"]:
                 queryset = queryset.for_date(day)
             if query := data["q"]:
-                queryset = queryset.filter(test__title__icontains=query)
+                queryset = queryset.filter(test__title__iregex=re.escape(query))
             if data["success"] == "1":
                 queryset = queryset.completed().filter(percent__gte=60)
             elif data["success"] == "0":
