@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}{% if form.instance.pk %}Редактирование попытки{% else %}Новая попытка{% endif %}{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-7">
+        <h1 class="h2 mb-3">{% if form.instance.pk %}Попытка №{{ form.instance.pk }}{% else %}Новая попытка{% endif %}</h1>
+        <p>У участника может быть одна активная попытка по каждому тесту в день.</p>
+        <form method="post" class="card card-body">
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger" role="alert">{{ form.non_field_errors }}</div>
+            {% endif %}
+            {% for field in form %}
+                <div class="mb-3">
+                    <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                    {{ field }}
+                    {% if field.help_text %}<div class="form-text" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
+                    {% if field.errors %}<div class="text-danger" role="alert">{{ field.errors }}</div>{% endif %}
+                </div>
+            {% endfor %}
+            <div>
+                <button class="btn btn-primary" type="submit">{% if form.instance.pk %}Сохранить{% else %}Создать попытку{% endif %}</button>
+                <a class="btn btn-link" href="{% if form.instance.pk %}{% url 'attempts:detail' form.instance.pk %}{% else %}{% url 'attempts:list' %}{% endif %}">Назад</a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

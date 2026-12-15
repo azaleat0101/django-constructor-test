@@ -87,6 +87,15 @@ class Attempt(models.Model):
     def __str__(self) -> str:
         return f"Попытка #{self.pk} — {self.user.name} — {self.test.title}"
 
+    def cancel(self):
+        """Отменить активную попытку, сохранив её в истории."""
+        if self.status == self.Status.ACTIVE:
+            updated = Attempt.objects.active().filter(pk=self.pk).update(
+                status=self.Status.CANCELLED
+            )
+            if updated:
+                self.status = self.Status.CANCELLED
+
     @property
     def grade(self) -> str:
         """Текстовая оценка по проценту."""

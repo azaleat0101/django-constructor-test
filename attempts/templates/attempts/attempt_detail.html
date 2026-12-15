@@ -15,14 +15,24 @@
             <p><strong>Дата:</strong>
                 {{ attempt.date|date:"d.m.Y H:i" }}
             </p>
+            <p>Статус: {{ attempt.get_status_display }}</p>
+            {% if attempt.status == attempt_status.COMPLETED %}
             <p><strong>Правильных ответов:</strong>
                 {{ attempt.correct }} из {{ attempt.total }}
             </p>
             <p>Ошибок: {{ attempt.incorrect }}</p>
-            <p>Статус: {{ attempt.get_status_display }}</p>
             <p><strong>Результат:</strong>
                 {% include "attempts/includes/attempt_status.html" %}
             </p>
+            {% elif attempt.status == attempt_status.ACTIVE %}
+            <div class="d-flex flex-wrap gap-2">
+                <a class="btn btn-primary" href="{% url 'attempts:edit' attempt.pk %}">Редактировать</a>
+                <form method="post" action="{% url 'attempts:cancel' attempt.pk %}">
+                    {% csrf_token %}
+                    <button class="btn btn-outline-danger" type="submit">Отменить попытку</button>
+                </form>
+            </div>
+            {% endif %}
         </div>
     </div>
 {% else %}

@@ -1,5 +1,8 @@
+from datetime import timedelta
+
+
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -142,3 +145,86 @@ class AdminQuestionTests(TestCase):
         )
         self.assertEqual(response.status_code, 302)
         self.assertEqual(quiz.questions.get().options, ["Да", "Нет"])
+
+
+class AttemptFormTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create(name="Мария")
+        self.quiz = Quiz.objects.create(title="Математика")
+        self.quiz.questions.create(text="2 + 2", options=["3", "4"], correct_answer="4")
+        self.today = timezone.localdate()
+        self.data = {
+            "user": self.user.pk, "test": self.quiz.pk, "date": f"{self.today}T10:00",
+        }
+        self.create = reverse("attempts:create")
+
+    def create_attempt(self):
+        response = self.client.post(self.create, self.data)
+        attempt = Attempt.objects.get()
+        self.assertRedirects(response, reverse("attempts:detail", args=[attempt.pk]))
+        return attempt
+
+    def test_create_and_edit(self):
+        self.assertContains(self.client.get(self.create), "Новая попытка")
+        self.data.update(status="completed", correct=99, percent=100)
+        obj = self.create_attempt()
+        self.assertEqual(obj.status, Attempt.Status.ACTIVE)
+        self.assertEqual((obj.total, obj.correct, obj.percent), (1, 0, 0))
+        edit = reverse("attempts:edit", args=[obj.pk])
+        self.assertContains(self.client.get(edit), self.data["date"])
+        self.assertEqual(self.client.post(edit, self.data).status_code, 302)
+        self.data["date"] = f"{self.today}T11:00"
+        self.assertEqual(self.client.post(edit, self.data).status_code, 302)
+        obj.refresh_from_db()
+        self.assertEqual(timezone.localtime(obj.date).hour, 11)
+
+    def test_invalid_dates(self):
+        for value in ("", "bad", f"{self.today - timedelta(days=1)}T12:00"):
+            r = self.client.post(self.create, dict(self.data, date=value))
+            self.assertIn("date", r.context["form"].errors)
+            self.assertFalse(Attempt.objects.exists())
+
+    def test_conflicts_and_cancellation(self):
+        obj = self.create_attempt()
+        data = dict(self.data, date=f"{self.today}T19:00")
+        self.assertContains(self.client.post(self.create, data), "активная попытка")
+        other = User.objects.create(name="Павел")
+        self.client.post(self.create, dict(data, user=other.pk))
+        second = Attempt.objects.get(user=other)
+        edit = reverse("attempts:edit", args=[second.pk])
+        self.assertContains(self.client.post(edit, data), "активная попытка")
+        second.refresh_from_db()
+        self.assertEqual(second.user, other)
+        cancel = reverse("attempts:cancel", args=[obj.pk])
+        self.assertEqual(self.client.get(cancel).status_code, 405)
+        self.assertEqual(self.client.post(cancel).status_code, 302)
+        self.assertEqual(self.client.post(edit, data).status_code, 302)
+        self.assertEqual(Attempt.objects.cancelled().get().pk, obj.pk)
+        self.assertEqual(Attempt.objects.active().get().user, self.user)
+
+    def test_history_and_missing_records(self):
+        obj = self.create_attempt()
+        for status in (Attempt.Status.COMPLETED, Attempt.Status.CANCELLED):
+            obj.status = status
+            obj.save()
+            for action in ("edit", "cancel"):
+                url = reverse(f"attempts:{action}", args=[obj.pk])
+                self.client.post(url, self.data)
+                obj.refresh_from_db()
+                self.assertEqual(obj.status, status)
+        for action in ("edit", "cancel"):
+            url = reverse(f"attempts:{action}", args=[9999])
+            self.assertEqual(self.client.post(url).status_code, 404)
+
+    def test_csrf(self):
+        client = Client(enforce_csrf_checks=True)
+        obj = self.create_attempt()
+        for path in (self.create, f"/attempts/{obj.pk}/edit/",
+                     f"/attempts/{obj.pk}/cancel/"):
+            self.assertEqual(client.post(path, self.data).status_code, 403)
+        detail = reverse("attempts:detail", args=[obj.pk])
+        self.assertContains(client.get(detail), "csrfmiddlewaretoken")
+        token = client.cookies["csrftoken"].value
+        r = client.post(f"{detail}cancel/", {"csrfmiddlewaretoken": token})
+        self.assertRedirects(r, detail)
+        self.assertTrue(Attempt.objects.cancelled().exists())

@@ -1,4 +1,5 @@
 from django import forms
+from django.utils import timezone
 
 from .models import Attempt, Test, User
 
@@ -73,3 +74,61 @@ class AttemptFilters(ParticipantDateForm):
                 "или оставьте все статусы."
             )
         return data
+
+
+class AttemptForm(forms.ModelForm):
+    user = ObjectChoiceField(
+        User.objects.all(), label="Участник", empty_label="Выберите участника",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    test = ObjectChoiceField(
+        Test.objects.all(), label="Тест", empty_label="Выберите тест",
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+
+    class Meta:
+        model = Attempt
+        fields = ("user", "test", "date")
+        labels = {"date": "Дата и время (Москва)"}
+        help_texts = {"date": "Выберите сегодняшний день или более позднюю дату."}
+        widgets = {
+            "date": forms.DateTimeInput(
+                format="%Y-%m-%dT%H:%M",
+                attrs={"type": "datetime-local", "class": "form-control"},
+            ),
+        }
+
+    def clean_date(self):
+        value = self.cleaned_data["date"]
+        if timezone.localdate(value) < timezone.localdate():
+            raise forms.ValidationError("Нельзя выбрать прошедшую дату.")
+        return value
+
+    def clean(self):
+        data = super().clean()
+        if not all(data.get(key) for key in self.Meta.fields):
+            return data
+        active = Attempt.objects.active().for_date(timezone.localdate(data["date"]))
+        active = active.filter(user=data["user"], test=data["test"])
+        if self.instance.pk:
+            active = active.exclude(pk=self.instance.pk)
+        if active.exists():
+            raise forms.ValidationError(
+                "У участника уже есть активная попытка по тесту на выбранную дату."
+            )
+        if self.instance.pk and self.instance.correct and (
+            self.instance.test_id != data["test"].pk
+            or self.instance.user_id != data["user"].pk
+        ):
+            raise forms.ValidationError(
+                "Нельзя перенести уже полученные ответы на другой тест или участника."
+            )
+        return data
+
+    def save(self, commit=True):
+        if "test" in self.changed_data or not self.instance.pk:
+            self.instance.total = self.cleaned_data["test"].questions.count()
+            self.instance.correct = 0
+            self.instance.percent = 0
+        self.instance.status = Attempt.Status.ACTIVE
+        return super().save(commit=commit)
