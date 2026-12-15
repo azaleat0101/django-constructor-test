@@ -2,14 +2,16 @@
 
 from django.db.models import Avg, Count, Max, Min, Q
 from django.shortcuts import render
+from django.views.generic import TemplateView
 
 from attempts.models import Attempt, User
+from constructor.utils import DataMixin
 from quizzes.models import Test
 
 
-def index(request):
-    """Главная страница."""
-    return render(request, "homepage/index.html")
+class HomeView(DataMixin, TemplateView):
+    template_name = "homepage/index.html"
+    title_page = "Главная"
 
 
 def statistics(request):

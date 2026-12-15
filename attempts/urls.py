@@ -7,7 +7,7 @@ from . import views
 app_name = "attempts"
 
 urlpatterns = [
-    path("", views.attempts, name="list"),
+    path("", views.AttemptListView.as_view(), name="list"),
     path("create/", views.attempt_form, name="create"),
     path("<int:attempt_id>/edit/", views.attempt_form, name="edit"),
     path("<int:attempt_id>/cancel/", views.attempt_cancel, name="cancel"),

@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 
-{% block title %}Попытки — Конструктор тестов{% endblock %}
+{% block title %}{{ title }} — Конструктор тестов{% endblock %}
 
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
@@ -33,7 +33,7 @@
 <p class="text-muted">Всего попыток: {{ page_obj.paginator.count }}</p>
 
 <ul class="list-group">
-    {% for attempt in page_obj %}
+    {% for attempt in attempts %}
         <li class="list-group-item d-flex justify-content-between align-items-center">
             <a href="{% url 'attempts:detail' attempt.id %}">
                 {{ attempt.user_name }} — {{ attempt.test_title }}
