@@ -10,7 +10,7 @@
             </span>
         </div>
         <div class="card-footer">
-            <a href="{% url 'quizzes:detail' test.id %}"
+            <a href="{{ test.get_absolute_url }}"
                class="btn btn-sm btn-outline-primary">
                 Подробнее
             </a>

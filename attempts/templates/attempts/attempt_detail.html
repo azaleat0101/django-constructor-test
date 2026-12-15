@@ -18,6 +18,8 @@
             <p><strong>Правильных ответов:</strong>
                 {{ attempt.correct }} из {{ attempt.total }}
             </p>
+            <p>Ошибок: {{ attempt.incorrect }}</p>
+            <p>Статус: {{ attempt.get_status_display }}</p>
             <p><strong>Результат:</strong>
                 {% include "attempts/includes/attempt_status.html" %}
             </p>

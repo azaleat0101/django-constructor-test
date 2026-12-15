@@ -3,6 +3,8 @@
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, render
 
+from attempts.forms import AvailabilityForm
+from attempts.models import Attempt
 from .models import Test
 
 
@@ -22,6 +24,12 @@ def quizzes(request):
 
     queryset = Test.objects.annotate(question_count=Count("questions"))
 
+    form = AvailabilityForm(request.GET or None)
+    if form.is_valid() and form.cleaned_data["date"]:
+        started = Attempt.objects.active().for_date(form.cleaned_data["date"])
+        started = started.filter(user=form.cleaned_data["user"])
+        queryset = queryset.exclude(pk__in=started.values("test_id"))
+
     if query:
         queryset = queryset.filter(title__icontains=query)
 
@@ -38,6 +46,7 @@ def quizzes(request):
         "quizzes/quiz_list.html",
         {
             "tests": queryset,
+            "availability": form,
             "query": query,
             "min_questions": min_questions,
             "sort": sort,
@@ -45,9 +54,10 @@ def quizzes(request):
     )
 
 
-def quiz_detail(request, test_id):
+def quiz_detail(request, test_id=None, slug=None):
     """Страница теста с вопросами. 404 при отсутствии."""
-    test = get_object_or_404(Test, pk=test_id)
+    lookup = {"slug": slug} if slug else {"pk": test_id}
+    test = get_object_or_404(Test.objects.prefetch_related("questions"), **lookup)
     questions = test.questions.all()
     return render(
         request,

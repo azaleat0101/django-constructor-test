@@ -67,7 +67,7 @@
 - `id`, `test: Test`, `user: User`, `correct`, `total`;
 - `percent`, `grade` (свойство), `date`.
 
-## Веб-интерфейс (ПР5–ПР6)
+## Веб-интерфейс
 
 ### Реализованные страницы
 
@@ -75,6 +75,7 @@
 |---|---|---|
 | `/` | `homepage.views.index` | главная страница |
 | `/quizzes/` | `quizzes.views.quizzes` | список тестов |
+| `/quizzes/test/<slug>/` | `quizzes.views.quiz_detail` | постоянная ссылка на тест |
 | `/quizzes/<int:test_id>/` | `quizzes.views.quiz_detail` | тест с вопросами |
 | `/attempts/` | `attempts.views.attempts` | список попыток |
 | `/attempts/<int:attempt_id>/` | `attempts.views.attempt_detail` | одна попытка |
@@ -139,10 +140,10 @@ Django-модели описаны отдельно.
 
 ### Модели
 
-- `quizzes.models.Test` — тест: `title`, `description`.
+- `quizzes.models.Test` — тест: `slug`, `title`, `description`.
 - `quizzes.models.Question` — вопрос: `test` (FK), `text`, `options` (JSONField), `correct_answer`.
 - `attempts.models.User` — пользователь: `name`.
-- `attempts.models.Attempt` — попытка: `test` (FK), `user` (FK), `date`, `correct`, `total`, `percent`.
+- `attempts.models.Attempt` — попытка: `test` (FK), `user` (FK), `date`, `correct`, `total`, `percent`, `status`, `incorrect`.
 
 Связи:
 - `Question.test` → `ForeignKey(Test, on_delete=CASCADE, related_name="questions")`;
@@ -172,7 +173,7 @@ python -m db.import_sqlite_to_orm
 - exclude();
 - поиск через icontains, мультипоиск через Q() | Q();
 - order_by() по одному и нескольким полям, по полю связанной модели;
-- select_related("user", "test") — оптимизация запросов списка и детальной;
+- select_related("user", "test") — оптимизация запросов карточки попытки;
 - aggregate(Count, Avg, Max, Min);
 - annotate(Count("questions")), annotate(Count("attempts"), Avg(...));
 - Paginator для постраничного вывода попыток.
@@ -181,8 +182,7 @@ python -m db.import_sqlite_to_orm
 
 ### Веб-версия (Django)
 
-bash
-```
+```bash
 # Активировать виртуальное окружение
 source venv/bin/activate     # macOS/Linux
 # или venv\Scripts\activate  # Windows
@@ -197,40 +197,79 @@ python manage.py migrate
 python manage.py check
 
 # Запустить development-сервер
-python manage.py runserver 
+python manage.py runserver
 ```
 
 Открыть в браузере: http://127.0.0.1:8000/
 
 ### Консольная версия
 
-python
-```
+```bash
 python main.py
 ```
 
-## Тестирование
+## ПР10. Django Admin и ORM
 
-bash
+После установки зависимостей и применения миграций создайте администратора
+командой `python manage.py createsuperuser`. Для входа в `/admin/` нужна
+учётная запись Django. Участник тестирования из приложения attempts хранится отдельно.
+
+В карточке теста можно редактировать вопросы. Варианты ответа вводятся
+как JSON-массив, например `["Да", "Нет"]`. Правильный ответ задаётся отдельной строкой.
+История попыток в карточках участника и теста доступна для просмотра.
+Для изменения статуса перейдите в саму попытку. В списке админки доступны
+поиск по имени и названию, фильтры по статусу, дате, участнику и тесту.
+
+### Проверка на учебных данных
+
+Необязательная команда `python manage.py demo_attempts` добавляет тест
+«Практикум Django ORM», участника «Демо ПР10» и 15 попыток за 01.12.2026.
+Если адрес demo-orm уже занят, команда ничего не меняет.
+
+- На [странице попыток](http://127.0.0.1:8000/attempts/?q=ORM&status=completed&sort=-percent)
+  выберите участника и дату. У 13 завершённых учебных попыток две страницы.
+  Ссылки сохраняют фильтры и сортировку. Успешными считаются результаты от 60%.
+- На `/quizzes/` выберите того же участника и дату. Пока попытка в процессе,
+  тест исключается из этой выборки. Отмените её в админке и повторите поиск.
+  Завершённые и отменённые попытки допускают повторное прохождение.
+  Это фильтр списка, он не запрещает создавать записи в админке.
+- На `/statistics/` представлены количества по всем статусам. Средний процент,
+  лучший результат и показатели участников и тестов учитывают завершённые попытки.
+- Старые результаты миграция помечает завершёнными. Для прежних тестов создаются
+  адреса вида `/quizzes/test/test-2/`. Метод `get_absolute_url()` сохраняет
+  адрес при переименовании. Старые числовые ссылки также работают.
+- База вычисляет `incorrect` как разность `total` и `correct`. После изменения
+  сохранённого объекта в shell вызовите `refresh_from_db()` для чтения результата.
+
+### Запросы и отладка
+
+В `python manage.py shell` можно проверить менеджер попыток.
+
+```python
+from datetime import date
+from attempts.models import Attempt
+
+day = Attempt.objects.for_date(date(2026, 12, 1))
+day.active().count(), day.cancelled().count(), day.completed().count()
+print(day.completed().for_list().order_by("-percent", "pk")[:10].query)
 ```
-pytest -v
+
+При локальном запуске с DEBUG откройте панель SQL в Django Debug Toolbar
+на http://127.0.0.1:8000/attempts/ . Для непустой страницы без выбора участника
+и теста выполняются пять запросов. Два нужны для подсчёта и выборки страницы
+через `annotate()`, `F()` и `values()`, два загружают варианты фильтров,
+ещё один считает тесты в общем подвале через контекстный процессор.
+Выбор конкретного участника или теста добавляет проверку значения формы.
+В карточке попытки `select_related()` загружает обе связи одним запросом.
+Вопросы теста загружаются через `prefetch_related()`.
+
+## Проверки
+
+```bash
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python manage.py migrate --check
+python manage.py test
+python -m pytest -q
+python -m flake8
 ```
-
-## Проверка качества кода
-
-bash
-```
-flake8
-```
-
-## План развития
-
-- переход с JSON-хранилища на реляционную базу данных (ПР7);
-- Django ORM и модели данных (ПР7);
-- связи между моделями, админ-зона (ПР9);
-- Django Forms для создания и редактирования через веб (ПР10);
-- аутентификация и разграничение доступа (ПР11);
-- тестирование Django-приложения (ПР13–ПР15);
-- REST API;
-- контейнеризация приложения (Docker);
-- настройка CI/CD.
