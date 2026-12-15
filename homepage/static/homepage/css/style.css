@@ -23,3 +23,13 @@ body {
 .attempt-status-active {
     font-weight: 600;
 }
+.account-form > div { margin-bottom: .8rem; }
+.account-form input:not([type=hidden]) {
+    display: block;
+    width: 100%;
+    padding: .45rem .65rem;
+    border: 1px solid #adb5bd;
+    border-radius: .4rem;
+}
+.account-form .helptext { color: #495057; font-size: .85rem; }
+.account-form .errorlist { color: #a01827; }
