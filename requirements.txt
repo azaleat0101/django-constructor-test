@@ -3,3 +3,4 @@ flake8>=7.0
 Django==5.2.*
 django-debug-toolbar==8.0.0
 Pillow==13.0.0
+pytest-django==4.14.0

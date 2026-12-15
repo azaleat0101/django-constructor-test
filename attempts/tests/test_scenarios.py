@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from quizzes.models import Test as Quiz
-from .models import Attempt, User
+from ..models import Attempt, User
 
 
 class AttemptInlineTests(TestCase):

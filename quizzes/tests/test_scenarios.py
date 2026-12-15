@@ -7,7 +7,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from PIL import Image
 
-from .models import Test as Quiz
+from ..models import Test as Quiz
 
 
 def cover(name="cover.png", fmt="PNG"):
