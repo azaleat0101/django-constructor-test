@@ -11,6 +11,10 @@ class Test(models.Model):
     """Тест: набор вопросов с названием и описанием."""
 
     slug = models.SlugField(max_length=100, unique=True, editable=False)
+    cover = models.ImageField(
+        "Обложка", upload_to="quizzes/", blank=True,
+        help_text="JPEG, PNG или WebP до 5 МБ и 16 мегапикселей.",
+    )
 
     def save(self, *args, **kwargs):
         if not self.slug:

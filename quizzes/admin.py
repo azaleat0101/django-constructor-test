@@ -1,6 +1,7 @@
 from django.contrib import admin
 from django.db.models import Count
 from attempts.admin import AttemptInline
+from .forms import QuizForm
 from .models import Test, Question
 
 
@@ -13,6 +14,7 @@ class QuestionInline(admin.TabularInline):
 
 @admin.register(Test)
 class TestAdmin(admin.ModelAdmin):
+    form = QuizForm
     list_display = ("id", "title", "questions_count_display")
     list_display_links = ("title",)
     search_fields = ("title", "description")

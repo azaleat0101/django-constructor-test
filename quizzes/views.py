@@ -1,10 +1,12 @@
 """View-функции приложения quizzes на Django ORM."""
 
 from django.db.models import Count
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_http_methods
 
 from attempts.forms import AvailabilityForm
 from attempts.models import Attempt
+from .forms import QuizForm
 from .models import Test
 
 
@@ -64,3 +66,14 @@ def quiz_detail(request, test_id=None, slug=None):
         "quizzes/quiz_detail.html",
         {"test": test, "questions": questions},
     )
+
+
+@require_http_methods(["GET", "POST"])
+def quiz_form(request, slug=None):
+    quiz = get_object_or_404(Test, slug=slug) if slug else None
+    form = QuizForm(instance=quiz)
+    if request.method == "POST":
+        form = QuizForm(request.POST, request.FILES, instance=quiz)
+        if form.is_valid():
+            return redirect(form.save())
+    return render(request, "quizzes/quiz_form.html", {"form": form})

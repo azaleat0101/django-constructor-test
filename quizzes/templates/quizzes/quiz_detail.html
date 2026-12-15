@@ -8,7 +8,13 @@
 {% block content %}
 {% if test %}
     <div class="card mb-3">
+        {% if test.cover %}
+            <img src="{{ test.cover.url }}" class="card-img-top" style="max-height: 360px; object-fit: contain" alt="Обложка теста {{ test.title }}">
+        {% else %}
+            <p class="text-muted px-3 pt-3 mb-0">Обложка не загружена.</p>
+        {% endif %}
         <div class="card-body">
+            <a href="{% url 'quizzes:edit' test.slug %}" class="btn btn-outline-primary float-end">Редактировать тест</a>
             <h1 class="card-title">{{ test.title }}</h1>
             <p class="card-text">
                 {{ test.description|default:"Без описания" }}

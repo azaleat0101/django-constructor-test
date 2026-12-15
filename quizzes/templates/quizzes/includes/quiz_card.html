@@ -1,5 +1,8 @@
 <div class="col-md-6 mb-3">
     <div class="card h-100">
+        {% if test.cover %}
+            <img src="{{ test.cover.url }}" class="card-img-top" style="height: 180px; object-fit: cover" loading="lazy" alt="Обложка теста {{ test.title }}">
+        {% endif %}
         <div class="card-body">
             <h5 class="card-title">{{ test.title }}</h5>
             <p class="card-text">
