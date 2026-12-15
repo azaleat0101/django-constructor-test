@@ -372,3 +372,28 @@ DataMixin в constructor/utils.py задаёт заголовок вкладки
 и просматривать сводку по участникам (attempts.view_leaderboard).
 Доступа к чужим карточкам попыток она не даёт. Для отзыва роли снимите группу
 в админке. Демо-команда ПР10 создаёт исторические записи без владельца.
+
+## ПР15. Автоматизированная проверка
+
+Установите зависимости из requirements.txt. Запускайте из корня проекта:
+
+```bash
+python manage.py check
+python manage.py makemigrations --check --dry-run
+python -m pytest attempts/tests -v
+python -m pytest -k "other_account" -v
+python -m pytest quizzes/tests/test_catalog.py::test_title_search -v
+python -m pytest -v
+```
+
+pytest.ini подключает constructor.settings и собирает test_*.py из каталогов
+приложений и tests/ (консольная версия). pytest-django создаёт отдельную базу.
+Фикстуры conftest.py предоставляют два аккаунта, авторизованный клиент, тест
+с вопросом и активную попытку. Пароли и адреса в фикстурах учебные.
+
+В attempts/tests проверяются связи, менеджер, даты и отмена, пагинация, права
+владельца и ответы для гостей. accounts/tests проверяет регистрацию, пароли,
+профиль и группу. В quizzes/tests проверяются каталог, изображения и поиск,
+в homepage/tests — публичные страницы и статистика. Регрессионная проверка
+test_title_search воспроизводит поиск «основы» по названию «Основы Python».
+В SQLite используется iregex с экранированием строки пользователя.
