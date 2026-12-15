@@ -228,3 +228,24 @@ class AttemptFormTests(TestCase):
         r = client.post(f"{detail}cancel/", {"csrfmiddlewaretoken": token})
         self.assertRedirects(r, detail)
         self.assertTrue(Attempt.objects.cancelled().exists())
+
+
+class ClassViewTests(TestCase):
+    def test_titles_and_empty_page(self):
+        for url, title in [
+            ("/", "Главная"), ("/attempts/", "Попытки"),
+            ("/attempts/create/", "Новая попытка"),
+        ]:
+            response = self.client.get(url)
+            self.assertEqual(response.context["title"], title)
+            self.assertContains(response, f"<title>{title} — Конструктор тестов")
+        self.assertEqual(self.client.get("/attempts/?page=2").status_code, 404)
+
+    def test_pagination_links(self):
+        from django.core.management import call_command
+        from io import StringIO
+
+        call_command("demo_attempts", stdout=StringIO())
+        r = self.client.get("/attempts/?status=completed&sort=date")
+        self.assertContains(r, "status=completed&amp;sort=date&amp;page=2")
+        self.assertEqual(r.context["paginator"].count, 13)

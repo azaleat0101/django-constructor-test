@@ -73,12 +73,12 @@
 
 | URL | View-функция | Назначение |
 |---|---|---|
-| `/` | `homepage.views.index` | главная страница |
+| `/` | `homepage.views.HomeView` | главная страница |
 | `/quizzes/` | `quizzes.views.quizzes` | список тестов |
 | `/quizzes/test/<slug>/` | `quizzes.views.quiz_detail` | постоянная ссылка на тест |
 | `/quizzes/<int:test_id>/` | `quizzes.views.quiz_detail` | тест с вопросами |
-| `/attempts/` | `attempts.views.attempts` | список попыток |
-| `/attempts/<int:attempt_id>/` | `attempts.views.attempt_detail` | одна попытка |
+| `/attempts/` | `attempts.views.AttemptListView` | список попыток |
+| `/attempts/<int:attempt_id>/` | `attempts.views.AttemptDetailView` | одна попытка |
 
 При несуществующем идентификаторе возвращается страница с сообщением
 об ошибке и HTTP-статусом 404.
@@ -327,3 +327,18 @@ python manage.py test
 python -m pytest -q
 python -m flake8
 ```
+
+## ПР13. Представления на основе классов
+
+Главная страница использует TemplateView. Список попыток (ListView) получает
+проверенные параметры из AttemptFilters. Путь
+`/attempts/?status=completed&sort=date&page=2` сохраняет условия выборки.
+При отсутствии записей первая страница остаётся доступной, а для номера за
+пределами диапазона возвращается 404. В карточке DetailView связанные записи
+загружаются через select_related.
+
+Для создания и изменения используются CreateView и UpdateView с общей
+AttemptForm. Валидация даты и конфликтов осталась в форме. После сохранения
+открывается карточка. Отмена выполняется отдельным POST-запросом.
+DataMixin в constructor/utils.py задаёт заголовок вкладки и размер страницы
+(10 записей). Для проверки используйте `python manage.py test`.
