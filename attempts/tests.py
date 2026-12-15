@@ -58,6 +58,30 @@ class AttemptViewTests(TestCase):
             response = self.client.get("/attempts/", args)
             self.assertEqual(response.context["page_obj"].paginator.count, 0)
 
+    def test_invalid_query_parameters(self):
+        for field, value in [
+            ("sort", "password"), ("q", "x" * 101), ("date", "2026-02-31"),
+            ("status", "unknown"), ("success", "oops"), ("test", "9" * 50),
+            ("user", "9999"),
+        ]:
+            with self.subTest(field=field):
+                r = self.client.get("/attempts/", {field: value})
+                self.assertIn(field, r.context["filters"].errors)
+                self.assertContains(r, "Исправьте ошибки")
+                self.assertNotContains(r, "По выбранным условиям попыток нет.")
+
+    def test_incompatible_filters(self):
+        r = self.client.get("/attempts/", {"status": "cancelled", "success": "1"})
+        self.assertContains(r, "Для фильтра по результату")
+        self.assertContains(r, 'value="cancelled" selected')
+
+    def test_result_filter_and_legacy_link(self):
+        for params, count in [
+            ({"success": "1"}, 6), ({"success": "0"}, 7), ({"hide_failed": "1"}, 6),
+        ]:
+            r = self.client.get("/attempts/", params)
+            self.assertEqual(r.context["page_obj"].paginator.count, count)
+
     def test_availability(self):
         params = {"user": self.user.pk, "date": self.day}
         response = self.client.get("/quizzes/", params)

@@ -8,49 +8,33 @@ from .forms import AttemptFilters
 from .models import Attempt
 
 
-SORT_OPTIONS = {
-    "-date": "-date",
-    "date": "date",
-    "-percent": "-percent",
-    "percent": "percent",
-    "user": "user__name",
-    "-user": "-user__name",
-    "test": "test__title",
-    "-test": "-test__title",
-}
-
-
 def attempts(request):
-    """Список попыток: поиск, фильтр, сортировка, пагинация."""
-    query = request.GET.get("q", "").strip()
-    success = request.GET.get("success") == "1"
-    hide_failed = request.GET.get("hide_failed") == "1"
-    sort = request.GET.get("sort", "-date")
-
-    form = AttemptFilters(request.GET)
-    queryset = Attempt.objects.all()
+    """Список попыток с проверкой параметров поиска и сортировки."""
+    params = request.GET.copy()
+    if params.pop("hide_failed", []) == ["1"]:
+        params.setdefault("success", "1")
+    form = AttemptFilters(params)
+    queryset = Attempt.objects.none()
+    ordering = "-date"
     if form.is_valid():
+        data = form.cleaned_data
+        queryset = Attempt.objects.all()
         for field in ("user", "test", "status"):
-            if value := form.cleaned_data[field]:
+            if value := data[field]:
                 queryset = queryset.filter(**{field: value})
-        if day := form.cleaned_data["date"]:
+        if day := data["date"]:
             queryset = queryset.for_date(day)
-    else:
-        queryset = queryset.none()
+        if query := data["q"]:
+            queryset = queryset.filter(
+                Q(user__name__icontains=query) | Q(test__title__icontains=query)
+            )
+        if data["success"] == "1":
+            queryset = queryset.completed().filter(percent__gte=60)
+        elif data["success"] == "0":
+            queryset = queryset.completed().filter(percent__lt=60)
+        ordering = form.SORT_OPTIONS[data["sort"] or "-date"][0]
 
-    if query:
-        queryset = queryset.filter(
-            Q(user__name__icontains=query) | Q(test__title__icontains=query)
-        )
-    if success:
-        queryset = queryset.completed().filter(percent__gte=60)
-    if hide_failed:
-        queryset = queryset.completed().exclude(percent__lt=60)
-
-    if sort not in SORT_OPTIONS:
-        sort = "-date"
-    queryset = queryset.for_list().order_by(SORT_OPTIONS[sort], "pk")
-
+    queryset = queryset.for_list().order_by(ordering, "pk")
     paginator = Paginator(queryset, 10)
     page_obj = paginator.get_page(request.GET.get("page"))
 
@@ -64,10 +48,6 @@ def attempts(request):
         {
             "filters": form,
             "page_obj": page_obj,
-            "query": query,
-            "success": success,
-            "hide_failed": hide_failed,
-            "sort": sort,
         },
     )
 
