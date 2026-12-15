@@ -4,6 +4,12 @@
 
 {% block content %}
 <h1>Статистика</h1>
+<ul class="list-group list-group-horizontal mb-3">
+    {% for label, count in statuses %}
+        <li class="list-group-item">{{ label }}: {{ count }}</li>
+    {% endfor %}
+</ul>
+<p>Показатели ниже рассчитаны только по завершённым попыткам.</p>
 
 <div class="row mb-4">
     <div class="col-md-3">
@@ -17,7 +23,7 @@
     <div class="col-md-3">
         <div class="card">
             <div class="card-body">
-                <h5 class="card-title">Всего попыток</h5>
+                <h5 class="card-title">Завершено</h5>
                 <p class="display-6">{{ attempts_stats.count }}</p>
             </div>
         </div>
@@ -27,7 +33,7 @@
             <div class="card-body">
                 <h5 class="card-title">Средний балл</h5>
                 <p class="display-6">
-                    {{ attempts_stats.avg_percent|floatformat:1 }}%
+                    {{ attempts_stats.avg_percent|floatformat:1|default:"—" }}{% if attempts_stats.count %}%{% endif %}
                 </p>
             </div>
         </div>
@@ -37,7 +43,7 @@
             <div class="card-body">
                 <h5 class="card-title">Лучший результат</h5>
                 <p class="display-6">
-                    {{ attempts_stats.best|floatformat:1 }}%
+                    {{ attempts_stats.best|floatformat:1|default:"—" }}{% if attempts_stats.count %}%{% endif %}
                 </p>
             </div>
         </div>
@@ -55,8 +61,8 @@
             <td>{{ item.title }}</td>
             <td>{{ item.attempts_count }}</td>
             <td>
-                {% if item.avg_percent %}
-                    {{ item.avg_percent|floatformat:1 }}%
+                {% if item.avg_percent != None %}
+                    {{ item.avg_percent|floatformat:1|default:"—" }}{% if attempts_stats.count %}%{% endif %}
                 {% else %}—{% endif %}
             </td>
         </tr>
@@ -77,8 +83,8 @@
             <td>{{ item.name }}</td>
             <td>{{ item.attempts_count }}</td>
             <td>
-                {% if item.avg_percent %}
-                    {{ item.avg_percent|floatformat:1 }}%
+                {% if item.avg_percent != None %}
+                    {{ item.avg_percent|floatformat:1|default:"—" }}{% if attempts_stats.count %}%{% endif %}
                 {% else %}—{% endif %}
             </td>
         </tr>

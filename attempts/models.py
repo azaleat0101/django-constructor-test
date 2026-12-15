@@ -22,8 +22,45 @@ class User(models.Model):
         return self.name
 
 
+class AttemptQuerySet(models.QuerySet):
+    def active(self):
+        return self.filter(status=Attempt.Status.ACTIVE)
+
+    def cancelled(self):
+        return self.filter(status=Attempt.Status.CANCELLED)
+
+    def completed(self):
+        return self.filter(status=Attempt.Status.COMPLETED)
+
+    def for_date(self, day):
+        return self.filter(date__date=day)
+
+    def for_list(self):
+        return self.annotate(
+            user_name=models.F("user__name"),
+            test_title=models.F("test__title"),
+        ).values("id", "date", "user_name", "test_title", "percent", "status")
+
+
 class Attempt(models.Model):
     """Попытка прохождения теста пользователем."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "В процессе"
+        COMPLETED = "completed", "Завершена"
+        CANCELLED = "cancelled", "Отменена"
+
+    objects = AttemptQuerySet.as_manager()
+    status = models.CharField(
+        max_length=12, choices=Status.choices, default=Status.COMPLETED,
+        verbose_name="Статус",
+    )
+    incorrect = models.GeneratedField(
+        expression=models.F("total") - models.F("correct"),
+        output_field=models.IntegerField(),
+        db_persist=True,
+        verbose_name="Ошибок",
+    )
 
     test = models.ForeignKey(
         Test,
@@ -53,10 +90,14 @@ class Attempt(models.Model):
     @property
     def grade(self) -> str:
         """Текстовая оценка по проценту."""
-        if self.percent >= 90:
+        return self.grade_for(self.percent)
+
+    @staticmethod
+    def grade_for(percent):
+        if percent >= 90:
             return "Отлично"
-        if self.percent >= 75:
+        if percent >= 75:
             return "Хорошо"
-        if self.percent >= 60:
+        if percent >= 60:
             return "Удовлетворительно"
         return "Неудовлетворительно"

@@ -1,3 +1,120 @@
+from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
 
-# Create your tests here.
+from quizzes.models import Test as Quiz
+from .models import Attempt, User
+
+
+class AttemptInlineTests(TestCase):
+    def test_history_on_both_admin_pages(self):
+        self.client.force_login(get_user_model().objects.create_superuser("admin"))
+        quiz = Quiz.objects.create(title="История")
+        user = User.objects.create(name="Ирина")
+        attempt = Attempt.objects.create(
+            test=quiz, user=user, date=timezone.now(), correct=1, total=2, percent=50,
+        )
+        link = reverse("admin:attempts_attempt_change", args=[attempt.pk])
+        for obj in (user, quiz):
+            with self.subTest(model=obj._meta.model_name):
+                url = reverse(
+                    f"admin:{obj._meta.app_label}_{obj._meta.model_name}_change",
+                    args=[obj.pk],
+                )
+                response = self.client.get(url)
+                self.assertContains(response, link)
+                self.assertNotContains(response, 'name="attempts-0-DELETE"')
+                self.assertNotContains(response, 'name="attempts-0-percent"')
+
+
+class AttemptViewTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        from django.core.management import call_command
+        from io import StringIO
+
+        call_command("demo_attempts", stdout=StringIO())
+        cls.user = User.objects.get()
+        cls.quiz = Quiz.objects.get()
+        cls.day = "2026-12-01"
+
+    def test_filters_and_pagination(self):
+        filters = dict(user=self.user.pk, test=self.quiz.pk, date=self.day,
+                       status="completed", sort="-percent", q="ORM")
+        response = self.client.get("/attempts/", filters)
+        self.assertContains(response, "sort=-percent")
+        self.assertContains(response, "page=2")
+        second = self.client.get("/attempts/", dict(filters, page=2))
+        page = second.context["page_obj"]
+        self.assertEqual(page.paginator.count, 13)
+        self.assertEqual(len(page), 3)
+        self.assertEqual(page[0]["percent"], 0)
+        self.assertContains(second, "Неудовлетворительно")
+        self.assertContains(response, "Демо ПР10")
+
+    def test_filter_errors_and_empty_results(self):
+        for args in ({"date": "bad"}, {"date": "2026-12-02"}, {"user": "xxx"}):
+            response = self.client.get("/attempts/", args)
+            self.assertEqual(response.context["page_obj"].paginator.count, 0)
+
+    def test_availability(self):
+        params = {"user": self.user.pk, "date": self.day}
+        response = self.client.get("/quizzes/", params)
+        self.assertNotContains(response, self.quiz.get_absolute_url())
+        Attempt.objects.active().update(status=Attempt.Status.CANCELLED)
+        response = self.client.get("/quizzes/", params)
+        self.assertContains(response, self.quiz.get_absolute_url())
+
+    def test_stats(self):
+        r = self.client.get("/statistics/")
+        self.assertEqual(r.context["attempts_stats"]["count"], 13)
+        self.assertContains(r, "В процессе: 1")
+        self.assertContains(r, "Отменена: 1")
+        self.assertEqual(r.context["tests_stats"][0].attempts_count, 13)
+
+    def test_links(self):
+        url = self.quiz.get_absolute_url()
+        self.quiz.title = "Новое имя"
+        self.quiz.save()
+        self.assertEqual(self.quiz.get_absolute_url(), url)
+        self.assertContains(self.client.get(url), "Новое имя")
+        self.assertContains(self.client.get(f"/quizzes/{self.quiz.pk}/"), "Новое имя")
+        for path in ("/quizzes/test/missing/", "/attempts/99999/"):
+            self.assertEqual(self.client.get(path).status_code, 404)
+
+    def test_generated_field(self):
+        obj = Attempt.objects.completed().first()
+        obj.correct = 2
+        obj.save()
+        obj.refresh_from_db()
+        self.assertEqual(obj.incorrect, 1)
+
+    def test_query_counts(self):
+        obj = Attempt.objects.active().get()
+        with self.assertNumQueries(2):
+            self.assertContains(self.client.get(f"/attempts/{obj.pk}/"), "В процессе")
+        with self.assertNumQueries(5):
+            self.assertContains(self.client.get("/attempts/"), "Отменена")
+
+
+class AdminQuestionTests(TestCase):
+    def test_create_question_inline(self):
+        self.client.force_login(get_user_model().objects.create_superuser("staff"))
+        quiz = Quiz.objects.create(title="Django")
+        response = self.client.post(
+            reverse("admin:quizzes_test_change", args=[quiz.pk]),
+            {
+                "title": quiz.title,
+                "questions-TOTAL_FORMS": "1",
+                "questions-INITIAL_FORMS": "0",
+                "questions-0-text": "Django написан на Python?",
+                "questions-0-options": '["Да", "Нет"]',
+                "questions-0-correct_answer": "Да",
+                "attempts-TOTAL_FORMS": "0",
+                "attempts-INITIAL_FORMS": "0",
+                "_save": "Сохранить",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(quiz.questions.get().options, ["Да", "Нет"])

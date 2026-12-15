@@ -1,4 +1,6 @@
-{% if attempt.percent >= 60 %}
+{% if attempt.status != attempt_status.COMPLETED %}
+    <span class="badge bg-secondary">{% firstof attempt.status_label attempt.get_status_display %}</span>
+{% elif attempt.percent >= 60 %}
     <span class="badge bg-success">
         {{ attempt.percent }}% — {{ attempt.grade }}
     </span>
