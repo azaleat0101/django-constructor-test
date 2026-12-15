@@ -1,10 +1,12 @@
 """View-функции приложения quizzes на Django ORM."""
 
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_http_methods
 
-from attempts.forms import AvailabilityForm
+from attempts.forms import ParticipantDateForm
 from attempts.models import Attempt
 from .forms import QuizForm
 from .models import Test
@@ -26,10 +28,10 @@ def quizzes(request):
 
     queryset = Test.objects.annotate(question_count=Count("questions"))
 
-    form = AvailabilityForm(request.GET or None)
-    if form.is_valid() and form.cleaned_data["date"]:
+    form = ParticipantDateForm(request.GET or None)
+    if request.user.is_authenticated and form.is_valid() and form.cleaned_data["date"]:
         started = Attempt.objects.active().for_date(form.cleaned_data["date"])
-        started = started.filter(user=form.cleaned_data["user"])
+        started = started.owned_by(request.user)
         queryset = queryset.exclude(pk__in=started.values("test_id"))
 
     if query:
@@ -68,8 +70,12 @@ def quiz_detail(request, test_id=None, slug=None):
     )
 
 
+@login_required
 @require_http_methods(["GET", "POST"])
 def quiz_form(request, slug=None):
+    permission = "quizzes.change_test" if slug else "quizzes.add_test"
+    if not request.user.has_perm(permission):
+        raise PermissionDenied
     quiz = get_object_or_404(Test, slug=slug) if slug else None
     form = QuizForm(instance=quiz)
     if request.method == "POST":

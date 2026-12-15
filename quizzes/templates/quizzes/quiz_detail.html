@@ -14,7 +14,9 @@
             <p class="text-muted px-3 pt-3 mb-0">Обложка не загружена.</p>
         {% endif %}
         <div class="card-body">
+{% if perms.quizzes.change_test %}
             <a href="{% url 'quizzes:edit' test.slug %}" class="btn btn-outline-primary float-end">Редактировать тест</a>
+{% endif %}
             <h1 class="card-title">{{ test.title }}</h1>
             <p class="card-text">
                 {{ test.description|default:"Без описания" }}

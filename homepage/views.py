@@ -39,6 +39,9 @@ def statistics(request):
         avg_percent=Avg("attempts__percent", filter=completed),
     ).order_by("-attempts_count", "name")
 
+    if not request.user.has_perm("attempts.view_leaderboard"):
+        users_stats = users_stats.none()
+
     return render(
         request,
         "homepage/statistics.html",

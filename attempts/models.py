@@ -1,5 +1,6 @@
 """Модели приложения attempts: User и Attempt."""
 
+from django.conf import settings
 from django.db import models
 
 from quizzes.models import Test
@@ -8,8 +9,12 @@ from quizzes.models import Test
 class User(models.Model):
     """Пользователь, проходящий тесты."""
 
+    account = models.OneToOneField(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name="participant", verbose_name="Учётная запись",
+    )
     name = models.CharField(
-        max_length=100,
+        max_length=150,
         verbose_name="Имя пользователя",
     )
 
@@ -23,6 +28,11 @@ class User(models.Model):
 
 
 class AttemptQuerySet(models.QuerySet):
+    def owned_by(self, account):
+        if not account.is_authenticated:
+            return self.none()
+        return self.filter(user__account=account)
+
     def active(self):
         return self.filter(status=Attempt.Status.ACTIVE)
 
@@ -81,6 +91,7 @@ class Attempt(models.Model):
 
     class Meta:
         ordering = ["-date", "pk"]
+        permissions = [("view_leaderboard", "Просмотр статистики участников")]
         verbose_name = "Попытка"
         verbose_name_plural = "Попытки"
 

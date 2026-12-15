@@ -21,6 +21,7 @@ class QuizCoverTests(TestCase):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.enterContext(self.settings(MEDIA_ROOT=folder.name))
+        self.client.force_login(get_user_model().objects.create_superuser("editor"))
         self.create = reverse("quizzes:create")
 
     def test_upload_replace_and_clear(self):

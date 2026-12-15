@@ -42,6 +42,12 @@ class AttemptViewTests(TestCase):
         cls.quiz = Quiz.objects.get()
         cls.day = "2026-12-01"
 
+    def setUp(self):
+        account = get_user_model().objects.create_user("demo")
+        self.user.account = account
+        self.user.save()
+        self.client.force_login(account)
+
     def test_filters_and_pagination(self):
         filters = dict(user=self.user.pk, test=self.quiz.pk, date=self.day,
                        status="completed", sort="-percent", q="ORM")
@@ -57,7 +63,7 @@ class AttemptViewTests(TestCase):
         self.assertContains(response, "Демо ПР10")
 
     def test_filter_errors_and_empty_results(self):
-        for args in ({"date": "bad"}, {"date": "2026-12-02"}, {"user": "xxx"}):
+        for args in ({"date": "bad"}, {"date": "2026-12-02"}, {"test": "xxx"}):
             response = self.client.get("/attempts/", args)
             self.assertEqual(response.context["page_obj"].paginator.count, 0)
 
@@ -65,7 +71,7 @@ class AttemptViewTests(TestCase):
         for field, value in [
             ("sort", "password"), ("q", "x" * 101), ("date", "2026-02-31"),
             ("status", "unknown"), ("success", "oops"), ("test", "9" * 50),
-            ("user", "9999"),
+            ("test", "9999"),
         ]:
             with self.subTest(field=field):
                 r = self.client.get("/attempts/", {field: value})
@@ -119,9 +125,9 @@ class AttemptViewTests(TestCase):
 
     def test_query_counts(self):
         obj = Attempt.objects.active().get()
-        with self.assertNumQueries(2):
+        with self.assertNumQueries(4):
             self.assertContains(self.client.get(f"/attempts/{obj.pk}/"), "В процессе")
-        with self.assertNumQueries(5):
+        with self.assertNumQueries(6):
             self.assertContains(self.client.get("/attempts/"), "Отменена")
 
 
@@ -149,7 +155,9 @@ class AdminQuestionTests(TestCase):
 
 class AttemptFormTests(TestCase):
     def setUp(self):
-        self.user = User.objects.create(name="Мария")
+        self.account = get_user_model().objects.create_user("maria")
+        self.client.force_login(self.account)
+        self.user = User.objects.create(name="Мария", account=self.account)
         self.quiz = Quiz.objects.create(title="Математика")
         self.quiz.questions.create(text="2 + 2", options=["3", "4"], correct_answer="4")
         self.today = timezone.localdate()
@@ -188,13 +196,13 @@ class AttemptFormTests(TestCase):
         obj = self.create_attempt()
         data = dict(self.data, date=f"{self.today}T19:00")
         self.assertContains(self.client.post(self.create, data), "активная попытка")
-        other = User.objects.create(name="Павел")
-        self.client.post(self.create, dict(data, user=other.pk))
-        second = Attempt.objects.get(user=other)
+        tomorrow = self.today + timedelta(days=1)
+        self.client.post(self.create, dict(data, date=f"{tomorrow}T10:00"))
+        second = Attempt.objects.exclude(pk=obj.pk).get()
         edit = reverse("attempts:edit", args=[second.pk])
         self.assertContains(self.client.post(edit, data), "активная попытка")
         second.refresh_from_db()
-        self.assertEqual(second.user, other)
+        self.assertEqual(timezone.localdate(second.date), tomorrow)
         cancel = reverse("attempts:cancel", args=[obj.pk])
         self.assertEqual(self.client.get(cancel).status_code, 405)
         self.assertEqual(self.client.post(cancel).status_code, 302)
@@ -218,6 +226,7 @@ class AttemptFormTests(TestCase):
 
     def test_csrf(self):
         client = Client(enforce_csrf_checks=True)
+        client.force_login(self.account)
         obj = self.create_attempt()
         for path in (self.create, f"/attempts/{obj.pk}/edit/",
                      f"/attempts/{obj.pk}/cancel/"):
@@ -231,6 +240,10 @@ class AttemptFormTests(TestCase):
 
 
 class ClassViewTests(TestCase):
+    def setUp(self):
+        self.account = get_user_model().objects.create_user("student")
+        self.client.force_login(self.account)
+
     def test_titles_and_empty_page(self):
         for url, title in [
             ("/", "Главная"), ("/attempts/", "Попытки"),
@@ -246,6 +259,29 @@ class ClassViewTests(TestCase):
         from io import StringIO
 
         call_command("demo_attempts", stdout=StringIO())
+        User.objects.update(account=self.account)
         r = self.client.get("/attempts/?status=completed&sort=date")
         self.assertContains(r, "status=completed&amp;sort=date&amp;page=2")
         self.assertEqual(r.context["paginator"].count, 13)
+
+
+class OwnershipTests(TestCase):
+    def test_private_attempts(self):
+        owner = get_user_model().objects.create_user("owner")
+        other = get_user_model().objects.create_user("other")
+        quiz = Quiz.objects.create(title="Закрытый результат")
+        profile = User.objects.create(name="Другой", account=other)
+        self.assertRedirects(self.client.get("/attempts/"),
+                             "/accounts/login/?next=/attempts/")
+        self.client.force_login(owner)
+        data = dict(user=profile.pk, test=quiz.pk, date=f"{timezone.localdate()}T12:00")
+        self.client.post("/attempts/create/", data)
+        obj = Attempt.objects.get()
+        self.assertEqual(obj.user.account, owner)
+        self.client.force_login(other)
+        self.assertEqual(self.client.get("/attempts/").context["paginator"].count, 0)
+        path = f"/attempts/{obj.pk}/"
+        self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(self.client.post(path + "edit/", data).status_code, 404)
+        self.assertEqual(self.client.post(path + "cancel/").status_code, 404)
+        self.assertTrue(Attempt.objects.active().exists())
